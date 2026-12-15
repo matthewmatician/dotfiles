@@ -15,12 +15,6 @@ return {
 
 		-- Additional lua configuration, makes nvim stuff amazing!
 		{ "folke/neodev.nvim", opts = {} },
-
-		{
-			"vhyrro/luarocks.nvim",
-			priority = 1000, -- Very high priority is required, luarocks.nvim should run as the first plugin in your config.
-			config = true,
-		},
 	},
 	config = function()
 		-- Brief aside: **What is LSP?**
