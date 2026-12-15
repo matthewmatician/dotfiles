@@ -11,6 +11,7 @@ you reopen it; one with activity since closing is flagged with "!".
 
 import argparse
 import curses
+import functools
 import json
 import locale
 import os
@@ -334,9 +335,37 @@ def ago(stamp):
     return f"{int(seconds // 86400)}d"
 
 
+@functools.cache
+def home_aliases():
+    """Map resolved targets of symlinked dirs in ~ (like ~/projects) to their ~ names.
+
+    Longest target first, so ~/projects beats the OneDrive folder it lives in.
+    """
+    home = Path.home()
+    aliases = {}
+    try:
+        entries = list(home.iterdir())
+    except OSError:
+        return []
+    for entry in entries:
+        try:
+            if not entry.is_symlink() or not entry.is_dir():
+                continue
+            target = str(entry.resolve())
+        except OSError:
+            continue
+        name = "~/" + entry.name
+        if target not in aliases or len(name) < len(aliases[target]):
+            aliases[target] = name
+    aliases[str(home)] = "~"
+    return sorted(aliases.items(), key=lambda item: len(item[0]), reverse=True)
+
+
 def short_path(path):
-    home = str(Path.home())
-    return "~" + path[len(home):] if path.startswith(home) else path
+    for target, name in home_aliases():
+        if path == target or path.startswith(target + "/"):
+            return name + path[len(target):]
+    return path
 
 
 def clip(text, width):
