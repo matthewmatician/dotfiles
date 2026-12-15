@@ -30,6 +30,8 @@ STATE_DIR = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local" / "stat
 STATE_FILE = STATE_DIR / "state.json"
 CACHE_FILE = STATE_DIR / "cache.json"
 INITIAL_CLOSE_DAYS = 30
+TITLE_MAX_WIDTH = 50  # picker columns; the folder column gets the rest
+FOLDER_MIN_WIDTH = 12
 SUMMARY_MODEL = "haiku"
 SUMMARY_WORKERS = 3
 SUMMARY_TIMEOUT = 180
@@ -343,6 +345,13 @@ def clip(text, width):
     return text if len(text) <= width else text[: max(0, width - 1)] + "…"
 
 
+def clip_left(text, width):
+    """Like clip, but keeps the end of the text, for paths."""
+    if width <= 0:
+        return ""
+    return text if len(text) <= width else "…" + text[len(text) - width + 1:]
+
+
 def status_of(state, session):
     if not is_closed(state, session):
         return "open"
@@ -397,6 +406,7 @@ class Picker:
         self.message = ""
         self.summarizer = Summarizer()
         self.resume = None
+        self.history = []  # (session, its state mark before the change, description)
         for session in self.visible():
             if not summary_is_fresh(cache, session):
                 self.summarizer.request(session)
@@ -428,8 +438,10 @@ class Picker:
         if self.cursor >= self.top + list_height:
             self.top = self.cursor - list_height + 1
 
-        folder_width = max(12, min(44, width // 3))
-        title_width = max(10, width - folder_width - 12)
+        # Row layout: marker, space, 5-char age, space, title, space, folder.
+        # The title is capped; the folder takes whatever width is left.
+        title_width = max(10, min(TITLE_MAX_WIDTH, width - 10 - FOLDER_MIN_WIDTH))
+        folder_width = max(FOLDER_MIN_WIDTH, width - 10 - title_width)
         header = f"  {'LAST':<5} {'TITLE':<{title_width}} FOLDER"
         self.put(0, 0, header, curses.A_BOLD)
 
@@ -445,7 +457,7 @@ class Picker:
             line = (
                 f"{marker} {ago(session['last']):<5} "
                 f"{clip(title_of(self.state, session), title_width):<{title_width}} "
-                f"{clip(short_path(session['cwd']), folder_width)}"
+                f"{clip_left(short_path(session['cwd']), folder_width)}"
             )
             attr = curses.A_REVERSE if index == self.cursor else (curses.A_DIM if closed else 0)
             self.put(1 + offset, 0, line.ljust(width - 1), attr)
@@ -473,7 +485,7 @@ class Picker:
                 self.put(base + 5, 0, clip(f"note: {note}", width - 2), curses.A_BOLD)
 
         waiting = len(self.summarizer.pending)
-        keys = "[enter] resume  [c] copy command  [x] close/reopen  [t] title  [n] note  [s] re-summarize  [a] show closed  [q] quit"
+        keys = "[enter] resume  [c] copy command  [x] close/reopen  [t] title  [n] note  [s] re-summarize  [u] undo  [a] show closed  [q] quit"
         if self.show_closed:
             keys = keys.replace("show closed", "hide closed")
         status = self.message or (f"summarizing {waiting}…  " if waiting else "") + keys
@@ -535,16 +547,58 @@ class Picker:
             curses.curs_set(0)
             self.screen.timeout(250)
 
+    def toggle_closed(self, session):
+        """Show or hide closed sessions, keeping the cursor on the same session,
+        or on the nearest one still shown if it was hidden."""
+        self.show_closed = not self.show_closed
+        rows = self.visible()
+        if session is None or not rows:
+            self.cursor = 0
+            return
+        if session in rows:
+            self.cursor = rows.index(session)
+            return
+        # Search outward from the session's place in the full list, below first.
+        start = self.sessions.index(session)
+        for distance in range(1, len(self.sessions)):
+            for index in (start + distance, start - distance):
+                if 0 <= index < len(self.sessions) and self.sessions[index] in rows:
+                    self.cursor = rows.index(self.sessions[index])
+                    return
+
+    def remember(self, session, description):
+        """Record the session's state before a change, so u can restore it."""
+        mark = self.state.get("sessions", {}).get(session["id"])
+        self.history.append((session, dict(mark) if mark else None, description))
+
+    def undo(self):
+        if not self.history:
+            self.message = "Nothing to undo"
+            return
+        session, mark, description = self.history.pop()
+        marks = self.state.setdefault("sessions", {})
+        if mark:
+            marks[session["id"]] = mark
+        else:
+            marks.pop(session["id"], None)
+        save_json(STATE_FILE, self.state)
+        rows = self.visible()
+        if session in rows:
+            self.cursor = rows.index(session)
+        self.message = f"Undid {description}: {title_of(self.state, session)}"
+
     def edit_note(self, session):
         text = self.prompt_line("note (enter saves, esc cancels): ", note_of(self.state, session))
-        if text is not None:
+        if text is not None and text != note_of(self.state, session):
+            self.remember(session, "note edit")
             set_note(self.state, session, text)
             save_json(STATE_FILE, self.state)
 
     def edit_title(self, session):
         label = "title (enter saves, empty restores original, esc cancels): "
         text = self.prompt_line(label, title_of(self.state, session))
-        if text is not None:
+        if text is not None and text != title_of(self.state, session):
+            self.remember(session, "title edit")
             set_title(self.state, session, text)
             save_json(STATE_FILE, self.state)
 
@@ -576,11 +630,14 @@ class Picker:
             elif key in ("G", curses.KEY_END):
                 self.cursor = len(self.visible()) - 1
             elif key == "a":
-                self.show_closed = not self.show_closed
+                self.toggle_closed(session)
+            elif key == "u":
+                self.undo()
             elif session is None:
                 continue
             elif key == "x":
                 closing = not is_closed(self.state, session)
+                self.remember(session, "close" if closing else "reopen")
                 set_closed(self.state, session, closing)
                 save_json(STATE_FILE, self.state)
                 self.message = f"{'Closed' if closing else 'Reopened'}: {title_of(self.state, session)}"
