@@ -22,6 +22,7 @@ formulae=(
     fnm
     python
     neovim
+    tree-sitter-cli # nvim-treesitter needs it to build parsers
     bat
     fzf
     ack
