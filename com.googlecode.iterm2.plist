@@ -24,7 +24,11 @@
 	<integer>128000</integer>
 	<key>AitermURL</key>
 	<string>https://api.openai.com/v1/responses</string>
+	<key>AllowClipboardAccess</key>
+	<true/>
 	<key>ClaudeCodeTriggersInstalled</key>
+	<false/>
+	<key>ClaudeCodeWorkgroupUpsellSuppressed</key>
 	<true/>
 	<key>CodeReviewSavedPrompts</key>
 	<data>
@@ -66,7 +70,7 @@
 	<key>DisableWindowSizeSnap</key>
 	<true/>
 	<key>EnableAPIServer</key>
-	<true/>
+	<false/>
 	<key>EnableDivisionView</key>
 	<true/>
 	<key>GlobalKeyMap</key>
@@ -1437,52 +1441,7 @@
 			<key>Transparency</key>
 			<integer>0</integer>
 			<key>Triggers</key>
-			<array>
-				<dict>
-					<key>action</key>
-					<string>iTermEnterWorkgroupTrigger</string>
-					<key>contentregex</key>
-					<string></string>
-					<key>disabled</key>
-					<false/>
-					<key>eventParams</key>
-					<dict>
-						<key>jobName</key>
-						<string>claude</string>
-					</dict>
-					<key>matchType</key>
-					<integer>113</integer>
-					<key>parameter</key>
-					<string>builtin.claudeCode</string>
-					<key>partial</key>
-					<false/>
-					<key>regex</key>
-					<string></string>
-				</dict>
-				<dict>
-					<key>action</key>
-					<string>iTermExitWorkgroupTrigger</string>
-					<key>contentregex</key>
-					<string></string>
-					<key>disabled</key>
-					<false/>
-					<key>eventParams</key>
-					<dict>
-						<key>jobName</key>
-						<string>claude</string>
-						<key>leaderOnly</key>
-						<true/>
-					</dict>
-					<key>matchType</key>
-					<integer>114</integer>
-					<key>parameter</key>
-					<string></string>
-					<key>partial</key>
-					<false/>
-					<key>regex</key>
-					<string></string>
-				</dict>
-			</array>
+			<array/>
 			<key>Underline Color</key>
 			<dict>
 				<key>Alpha Component</key>
@@ -1613,6 +1572,8 @@
 	<true/>
 	<key>PromptOnQuit</key>
 	<false/>
+	<key>ReportHorizontalScrollEvents</key>
+	<false/>
 	<key>SeparateStatusBarsPerPane</key>
 	<true/>
 	<key>ShowFullScreenTabBar</key>
@@ -1627,6 +1588,8 @@
 	<integer>0</integer>
 	<key>StretchTabsToFillBar</key>
 	<false/>
+	<key>SuppressRestartAnnouncement</key>
+	<true/>
 	<key>TabStyleWithAutomaticOption</key>
 	<integer>4</integer>
 	<key>TerminalMargin</key>
@@ -1647,33 +1610,7 @@
 	<false/>
 	<key>Workgroups</key>
 	<data>
-	W3sic2Vzc2lvbnMiOlt7InRvb2xiYXJJdGVtcyI6W3sia2luZCI6Im1vZGVTd2l0Y2hl
-	ciJ9LHsia2luZCI6ImdpdFN0YXR1cyJ9LHsia2luZCI6ImF1dG9SZXF1ZXN0UmV2aWV3
-	V2hlbklkbGUifV0sInVuaXF1ZUlkZW50aWZpZXIiOiJidWlsdGluLmNsYXVkZUNvZGUu
-	bWFpbiIsInVybFN0cmluZyI6IiIsIm1vZGUiOiJyZWd1bGFyIiwia2luZCI6eyJraW5k
-	Ijoicm9vdCJ9LCJjb21tYW5kIjoiIiwicGVyRmlsZUNvbW1hbmQiOiIiLCJkaXNwbGF5
-	TmFtZSI6IkNoYXQifSx7InRvb2xiYXJJdGVtcyI6W3sia2luZCI6Im1vZGVTd2l0Y2hl
-	ciJ9LHsia2luZCI6ImNoYW5nZWRGaWxlU2VsZWN0b3IifSx7ImtpbmQiOiJnaXRCYXNl
-	U2VsZWN0b3IifSx7InJlbG9hZFNob3J0Y3V0Ijp7InNlcmlhbGl6ZWQiOiIweDcyLTB4
-	MTAwMDAwLTB4ZiJ9LCJraW5kIjoibmF2aWdhdGlvbiIsImZvcndhcmRTaG9ydGN1dCI6
-	eyJzZXJpYWxpemVkIjoiMHhmNzAzLTB4MzQwMDAwLTB4N2MifSwiYmFja1Nob3J0Y3V0
-	Ijp7InNlcmlhbGl6ZWQiOiIweGY3MDItMHgzNDAwMDAtMHg3YiJ9fV0sInVuaXF1ZUlk
-	ZW50aWZpZXIiOiJidWlsdGluLmNsYXVkZUNvZGUuZGlmZiIsInVybFN0cmluZyI6IiIs
-	Im1vZGUiOiJkaWZmIiwicGFyZW50SUQiOiJidWlsdGluLmNsYXVkZUNvZGUubWFpbiIs
-	ImNvbW1hbmQiOiJnaXQgZGlmZnRvb2wgLXkgLXggdmltZGlmZiBcXChnaXRCYXNlKSIs
-	ImtpbmQiOnsia2luZCI6InBlZXIifSwicGVyRmlsZUNvbW1hbmQiOiJnaXQgZGlmZnRv
-	b2wgLXkgLXggdmltZGlmZiBcXChnaXRCYXNlKSAtLSBcXChmaWxlKSIsImRpc3BsYXlO
-	YW1lIjoiRGlmZiJ9LHsidG9vbGJhckl0ZW1zIjpbeyJraW5kIjoibW9kZVN3aXRjaGVy
-	In0seyJzaG9ydGN1dCI6eyJzZXJpYWxpemVkIjoiMHg3Mi0weDEwMDAwMC0weGYifSwi
-	a2luZCI6InJlbG9hZCJ9LHsia2luZCI6ImF1dG9TZW5kQ2xpcHBpbmdzV2hlbklkbGUi
-	fV0sInVuaXF1ZUlkZW50aWZpZXIiOiJidWlsdGluLmNsYXVkZUNvZGUucmV2aWV3Iiwi
-	dXJsU3RyaW5nIjoiIiwibW9kZSI6ImNvZGVSZXZpZXciLCJwYXJlbnRJRCI6ImJ1aWx0
-	aW4uY2xhdWRlQ29kZS5tYWluIiwiY29tbWFuZCI6ImNsYXVkZSBcXChjb2RlUmV2aWV3
-	UHJvbXB0KSAtLWFwcGVuZC1zeXN0ZW0tcHJvbXB0LWZpbGUgJ1xcKGNvZGVSZXZpZXdT
-	eXN0ZW1Qcm9tcHRGaWxlKScgLS1zZXR0aW5ncyAnXFwoY29kZVJldmlld1NldHRpbmdz
-	RmlsZSknIiwia2luZCI6eyJraW5kIjoicGVlciJ9LCJwZXJGaWxlQ29tbWFuZCI6IiIs
-	ImRpc3BsYXlOYW1lIjoiQ29kZSBSZXZpZXcifV0sInVuaXF1ZUlkZW50aWZpZXIiOiJi
-	dWlsdGluLmNsYXVkZUNvZGUiLCJuYW1lIjoiQ2xhdWRlIENvZGUifV0=
+	W10=
 	</data>
 	<key>findMode_iTerm</key>
 	<integer>0</integer>
