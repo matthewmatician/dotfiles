@@ -58,4 +58,53 @@ if [ -d "/Applications/BetterTouchTool.app" ] &&
     echo "           settings and choose iCloud (needs iCloud Drive on the same Apple ID)"
 fi
 
+# find_app NAME.app
+# Prints the app's path in ~/Applications or /Applications; fails if in neither.
+find_app() {
+    local dir
+    for dir in "$HOME/Applications" /Applications; do
+        if [ -d "$dir/$1" ]; then
+            echo "$dir/$1"
+            return 0
+        fi
+    done
+    return 1
+}
+
+# Markdown: QLMarkdown renders .md on spacebar (Quick Look); QuickMD opens it on
+# double-click. Both are offered in install/brews.sh.
+echo "Setting up Markdown viewing"
+qlmarkdown_ext="org.sbarex.QLMarkdown.QLExtension"
+if ! qlmarkdown_app="$(find_app QLMarkdown.app)"; then
+    echo "  skip     QLMarkdown is not installed"
+elif pluginkit -mA -p com.apple.quicklook.preview 2>/dev/null | grep -q "$qlmarkdown_ext"; then
+    echo "  ok       QLMarkdown Quick Look preview is registered"
+else
+    # macOS only registers an app's Quick Look extension after the app first runs.
+    open -g "$qlmarkdown_app" && sleep 3
+    osascript -e 'quit app "QLMarkdown"' >/dev/null 2>&1
+    qlmanage -r >/dev/null 2>&1
+    if pluginkit -mA -p com.apple.quicklook.preview 2>/dev/null | grep -q "$qlmarkdown_ext"; then
+        echo "  set      QLMarkdown Quick Look preview registered"
+    else
+        echo "  note     QLMarkdown preview isn't registered yet; turn it on in System Settings >"
+        echo "           General > Login Items & Extensions > Quick Look, or log out and back in"
+    fi
+fi
+
+quickmd_id="pl.falami.studio.QuickMD"
+if ! find_app QuickMD.app >/dev/null; then
+    echo "  skip     QuickMD is not installed"
+elif ! command -v duti >/dev/null 2>&1; then
+    echo "  failed   duti is not installed (install/brews.sh); can't make QuickMD the .md default"
+    failed=1
+elif duti -x md 2>/dev/null | grep -qx "$quickmd_id"; then
+    echo "  ok       QuickMD opens .md files"
+elif duti -s "$quickmd_id" net.daringfireball.markdown all; then
+    echo "  set      QuickMD opens .md files"
+else
+    echo "  failed   could not make QuickMD the default for .md"
+    failed=1
+fi
+
 exit $failed

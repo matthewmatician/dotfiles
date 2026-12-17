@@ -33,6 +33,7 @@ formulae=(
     rename
     git-lfs
     gh
+    duti            # sets default apps per file type (install/apps.sh)
     # git
     # hub
     # git-flow
@@ -45,7 +46,8 @@ formulae=(
     # markdown
 )
 
-# /Applications
+# Apps go to ~/Applications (see cask_appdir below). A cask from a third-party
+# tap is written as TAP/CASK and must also be listed in trusted_casks.
 casks=(
     dropbox
     claude                      # Claude desktop app (claude.ai)
@@ -65,6 +67,8 @@ casks=(
     # dozer                     # no longer in Homebrew
     # microsoft-teams
     figma
+    qlmarkdown                  # Quick Look (spacebar) preview for Markdown
+    b451c/quickmd/quickmd       # QuickMD, read-only Markdown viewer; default for .md
     # atom
     # evernote
     # java
@@ -86,6 +90,18 @@ casks=(
     font-fira-code
 )
 
+# Third-party casks Homebrew may load. Homebrew refuses casks from taps outside
+# its own until they are trusted (stored in ~/.homebrew/trust.json). Trust is
+# per cask, not per tap, so a tap can't slip in anything else.
+trusted_casks=(
+    b451c/quickmd/quickmd
+)
+
+# Casks install here instead of /Applications, which this account can't write
+# to on a managed Mac.
+cask_appdir="$HOME/Applications"
+mkdir -p "$cask_appdir"
+
 # Apps downloaded from their developer instead of Homebrew. Each NAME needs an
 # install_NAME function (in lib.sh) and an entry in download_app_path.
 downloads=(
@@ -102,15 +118,18 @@ download_app_path() {
 
 # existing_app CASK
 # Succeeds, printing the path, when an app this cask would install is already
-# in /Applications (e.g. installed by hand). Casks with no .app, like fonts,
-# never match. App names come from the cask's own metadata.
+# in /Applications or ~/Applications (e.g. installed by hand). Casks with no
+# .app, like fonts, never match. App names come from the cask's own metadata.
 existing_app() {
-    local app
+    local app dir
     while IFS= read -r app; do
-        if [ -n "$app" ] && [ -e "/Applications/$app" ]; then
-            echo "/Applications/$app"
-            return 0
-        fi
+        [ -n "$app" ] || continue
+        for dir in /Applications "$cask_appdir"; do
+            if [ -e "$dir/$app" ]; then
+                echo "$dir/$app"
+                return 0
+            fi
+        done
     done < <(brew info --cask --json=v2 "$1" 2>/dev/null | grep -o '"[^"/]*\.app"' | tr -d '"' | sort -u)
     return 1
 }
@@ -127,6 +146,16 @@ existing_command() {
     esac
     command -v "$cmd" 2>/dev/null
 }
+
+# Tap and trust third-party casks up front: until then Homebrew won't even
+# read them, so the checks below couldn't tell whether they are installed.
+for cask in "${trusted_casks[@]}"; do
+    tap="${cask%/*}"
+    if ! brew tap | grep -qx "$tap"; then
+        brew tap "$tap" || echo "  failed   could not tap $tap"
+    fi
+    brew trust --cask "$cask" >/dev/null || echo "  failed   could not trust $cask"
+done
 
 installed_formulae="$(brew list --formula -1 2>/dev/null)"
 installed_casks="$(brew list --cask -1 2>/dev/null)"
@@ -156,7 +185,8 @@ for name in "${formulae[@]}"; do
 done
 
 for name in "${casks[@]}"; do
-    if grep -qx "$name" <<<"$installed_casks"; then
+    # brew list shows a tap's cask by its short name (b451c/quickmd/quickmd -> quickmd).
+    if grep -qx "${name##*/}" <<<"$installed_casks"; then
         echo "  ok       $name"
     elif app="$(existing_app "$name")"; then
         echo "  skip     $name ($app already exists, not managed by Homebrew)"
@@ -204,7 +234,7 @@ for ((i = 0; i < ${#pending_names[@]}; i++)); do
     case "${pending_kinds[$i]}" in
         "cli tool") brew install "$name" || failures+=("$name") ;;
         "app (direct download)") "install_$name" || failures+=("$name (download)") ;;
-        *) brew install --cask "$name" || failures+=("$name (cask)") ;;
+        *) brew install --cask --appdir="$cask_appdir" "$name" || failures+=("$name (cask)") ;;
     esac
 done
 
