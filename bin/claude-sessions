@@ -229,6 +229,22 @@ def set_note(state, session, note):
         mark.pop("note", None)
 
 
+PRIORITY_RANK = {"high": 0, None: 1, "low": 2}
+
+
+def priority_of(state, session):
+    """"high", "low" or None."""
+    return state.get("sessions", {}).get(session["id"], {}).get("priority")
+
+
+def set_priority(state, session, priority):
+    mark = state.setdefault("sessions", {}).setdefault(session["id"], {})
+    if priority:
+        mark["priority"] = priority
+    else:
+        mark.pop("priority", None)
+
+
 def title_of(state, session):
     """Your own title if you set one, otherwise the generated one."""
     custom = state.get("sessions", {}).get(session["id"], {}).get("title")
@@ -423,6 +439,14 @@ def print_list(state, cache, sessions, show_all):
 
 # ---------- interactive picker ----------
 
+def compile_search(pattern):
+    """Compile a search regex with vim-style smartcase: ignore case unless the
+    pattern has an uppercase letter outside an escape like \\S."""
+    unescaped = re.sub(r"\\.", "", pattern)
+    flags = 0 if any(ch.isupper() for ch in unescaped) else re.IGNORECASE
+    return re.compile(pattern, flags)
+
+
 class Picker:
     def __init__(self, screen, state, cache, sessions):
         self.screen = screen
@@ -433,15 +457,75 @@ class Picker:
         self.cursor = 0
         self.top = 0
         self.message = ""
+        self.search = ""  # the applied / pattern; empty means no filter
+        self.search_re = None
         self.summarizer = Summarizer()
         self.resume = None
+        self.colors = {}  # priority -> color attribute, set up in run()
         self.history = []  # (session, its state mark before the change, description)
         for session in self.visible():
             if not summary_is_fresh(cache, session):
                 self.summarizer.request(session)
 
+    def ordered(self):
+        """High priority first, low last; most recent first within each."""
+        return sorted(self.sessions, key=lambda s: PRIORITY_RANK[priority_of(self.state, s)])
+
     def visible(self):
-        return [s for s in self.sessions if self.show_closed or not is_closed(self.state, s)]
+        if self.search_re:
+            # A search looks through closed sessions too, shown or not.
+            return [s for s in self.ordered() if self.matches(s)]
+        return [s for s in self.ordered() if self.show_closed or not is_closed(self.state, s)]
+
+    def matches(self, session):
+        fields = (
+            title_of(self.state, session),
+            self.cache.get(session["id"], {}).get("summary") or "",
+            note_of(self.state, session),
+            short_path(session["cwd"]),
+        )
+        return any(self.search_re.search(field) for field in fields)
+
+    def set_search(self, pattern, regex, keep):
+        """Apply a filter, keeping the cursor on the session keep if it still shows."""
+        self.search, self.search_re = pattern, regex
+        rows = self.visible()
+        self.cursor = rows.index(keep) if keep in rows else 0
+        self.top = 0
+
+    def search_prompt(self):
+        """Read a / pattern, filtering the list live. Esc restores the old filter."""
+        before = (self.search, self.search_re)
+        state = {"error": None, "keep": self.current()}
+
+        def on_change(text):
+            if not text:
+                self.set_search("", None, state["keep"])
+                state["error"] = None
+                return
+            try:
+                regex = compile_search(text)
+            except re.error as error:
+                state["error"] = str(error)  # keep showing the last valid result
+                return
+            state["error"] = None
+            self.set_search(text, regex, state["keep"])
+
+        def on_move(step):
+            rows = self.visible()
+            if rows:
+                self.cursor = max(0, min(self.cursor + step, len(rows) - 1))
+                state["keep"] = rows[self.cursor]  # stay on it as the pattern changes
+
+        def label():
+            return "/" if not state["error"] else f"(invalid: {state['error']}) /"
+
+        text = self.prompt_line(label, self.search, on_change=on_change, strip=False, on_move=on_move)
+        if text is None:
+            self.set_search(*before, state["keep"])
+        elif state["error"]:
+            self.set_search(*before, state["keep"])
+            self.message = f"Invalid pattern, filter unchanged: {state['error']}"
 
     def current(self):
         rows = self.visible()
@@ -473,8 +557,13 @@ class Picker:
         folder_width = max(FOLDER_MIN_WIDTH, width - 10 - title_width)
         header = f"  {'LAST':<5} {'TITLE':<{title_width}} FOLDER"
         self.put(0, 0, header, curses.A_BOLD)
+        if self.search:
+            found = f"/{self.search}  ({len(rows)} match{'' if len(rows) == 1 else 'es'}; esc clears)"
+            self.put(0, max(0, width - len(found) - 1), found, curses.A_BOLD)
 
-        if not rows:
+        if not rows and self.search:
+            self.put(2, 2, "No sessions match. Press / to change the search or esc to clear it.")
+        elif not rows:
             self.put(2, 2, "No open sessions. Press a to show closed ones.")
         for offset, session in enumerate(rows[self.top: self.top + list_height]):
             index = self.top + offset
@@ -483,13 +572,15 @@ class Picker:
                 marker = "!" if active_since_closed(self.state, session) else "x"
             else:
                 marker = "*" if note_of(self.state, session) else " "
-            line = (
-                f"{marker} {ago(session['last']):<5} "
-                f"{clip(title_of(self.state, session), title_width):<{title_width}} "
-                f"{clip_left(short_path(session['cwd']), folder_width)}"
-            )
+            lead = f"{marker} {ago(session['last']):<5} "
+            title = f"{clip(title_of(self.state, session), title_width):<{title_width}}"
+            rest = f" {clip_left(short_path(session['cwd']), folder_width)}"
+            rest = rest.ljust(max(0, width - 1 - len(lead) - len(title)))
             attr = curses.A_REVERSE if index == self.cursor else (curses.A_DIM if closed else 0)
-            self.put(1 + offset, 0, line.ljust(width - 1), attr)
+            color = self.colors.get(priority_of(self.state, session), 0)
+            self.put(1 + offset, 0, lead, attr)
+            self.put(1 + offset, len(lead), title, attr | color)
+            self.put(1 + offset, len(lead) + len(title), rest, attr)
 
         base = height - detail_height - 1
         self.put(base, 0, "─" * (width - 1), curses.A_DIM)
@@ -514,15 +605,20 @@ class Picker:
                 self.put(base + 5, 0, clip(f"note: {note}", width - 2), curses.A_BOLD)
 
         waiting = len(self.summarizer.pending)
-        keys = "[enter] resume  [c] copy command  [x] close/reopen  [t] title  [n] note  [s] re-summarize  [u] undo  [a] show closed  [q] quit"
+        keys = "[enter] resume  [/] search  [c] copy command  [x] close/reopen  [h/l] high/low  [t] title  [n] note  [s] re-summarize  [u] undo  [a] show closed  [q] quit"
         if self.show_closed:
             keys = keys.replace("show closed", "hide closed")
         status = self.message or (f"summarizing {waiting}…  " if waiting else "") + keys
         self.put(height - 1, 0, clip(status, width - 1), curses.A_DIM)
         self.screen.refresh()
 
-    def prompt_line(self, label, text):
-        """Edit one line at the bottom of the screen. Returns None on esc."""
+    def prompt_line(self, label, text, on_change=None, strip=True, on_move=None):
+        """Edit one line at the bottom of the screen. Returns None on esc.
+
+        label may be a function, to change as the text does. on_change is
+        called with the text after each edit, and the list is redrawn. on_move,
+        if given, is called with -1 or 1 for up and down (arrows, ctrl-p/ctrl-n)."""
+        get_label = label if callable(label) else (lambda: label)
         height, width = self.screen.getmaxyx()
         pos = len(text)
         start = 0  # first character shown when the text is wider than the screen
@@ -530,6 +626,10 @@ class Picker:
         self.screen.timeout(-1)
         try:
             while True:
+                if on_change:
+                    self.draw()
+                    height, width = self.screen.getmaxyx()
+                label = get_label()
                 room = max(5, width - len(label) - 2)
                 if pos < start:
                     start = pos
@@ -548,9 +648,15 @@ class Picker:
                 except curses.error:
                     continue
                 if key in ("\n", "\r") or key == curses.KEY_ENTER:
-                    return text.strip()
+                    return text.strip() if strip else text
                 if key == "\x1b":
                     return None
+                if on_move and (key == curses.KEY_UP or key == "\x10"):  # ctrl-p
+                    on_move(-1)
+                    continue
+                if on_move and (key == curses.KEY_DOWN or key == "\x0e"):  # ctrl-n
+                    on_move(1)
+                    continue
                 if key == curses.KEY_LEFT or key == "\x02":  # ctrl-b
                     pos = max(0, pos - 1)
                 elif key == curses.KEY_RIGHT or key == "\x06":  # ctrl-f
@@ -572,6 +678,10 @@ class Picker:
                 elif isinstance(key, str) and key.isprintable():
                     text = text[:pos] + key + text[pos:]
                     pos += 1
+                else:
+                    continue
+                if on_change:
+                    on_change(text)
         finally:
             curses.curs_set(0)
             self.screen.timeout(250)
@@ -588,12 +698,24 @@ class Picker:
             self.cursor = rows.index(session)
             return
         # Search outward from the session's place in the full list, below first.
-        start = self.sessions.index(session)
-        for distance in range(1, len(self.sessions)):
+        ordered = self.ordered()
+        start = ordered.index(session)
+        for distance in range(1, len(ordered)):
             for index in (start + distance, start - distance):
-                if 0 <= index < len(self.sessions) and self.sessions[index] in rows:
-                    self.cursor = rows.index(self.sessions[index])
+                if 0 <= index < len(ordered) and ordered[index] in rows:
+                    self.cursor = rows.index(ordered[index])
                     return
+
+    def toggle_priority(self, session, priority):
+        """Mark high (green, sorted to the top) or low (red, to the bottom), or
+        unmark if it already has that mark. The cursor keeps its row, so the
+        next session slides under it."""
+        new = None if priority_of(self.state, session) == priority else priority
+        self.remember(session, "priority change")
+        set_priority(self.state, session, new)
+        save_json(STATE_FILE, self.state)
+        label = {"high": "High priority", "low": "Low priority", None: "Unmarked"}[new]
+        self.message = f"{label}: {title_of(self.state, session)}"
 
     def remember(self, session, description):
         """Record the session's state before a change, so u can restore it."""
@@ -635,6 +757,9 @@ class Picker:
         curses.curs_set(0)
         try:
             curses.use_default_colors()
+            curses.init_pair(1, curses.COLOR_GREEN, -1)
+            curses.init_pair(2, curses.COLOR_RED, -1)
+            self.colors = {"high": curses.color_pair(1), "low": curses.color_pair(2)}
         except curses.error:
             pass
         self.screen.timeout(250)
@@ -648,8 +773,15 @@ class Picker:
                 continue
             self.message = ""
             session = self.current()
-            if key in ("q", "\x1b"):
+            if key == "\x1b":  # clears a search; only q quits
+                if self.search:
+                    self.set_search("", None, session)
+                continue
+            if key == "q":
                 return
+            if key == "/":
+                self.search_prompt()
+                continue
             if key in ("j", curses.KEY_DOWN):
                 self.cursor += 1
             elif key in ("k", curses.KEY_UP):
@@ -670,6 +802,8 @@ class Picker:
                 set_closed(self.state, session, closing)
                 save_json(STATE_FILE, self.state)
                 self.message = f"{'Closed' if closing else 'Reopened'}: {title_of(self.state, session)}"
+            elif key in ("h", "l"):
+                self.toggle_priority(session, "high" if key == "h" else "low")
             elif key == "n":
                 self.edit_note(session)
             elif key == "c":
