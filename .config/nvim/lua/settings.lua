@@ -18,7 +18,11 @@ vim.o.shiftwidth = 2
 vim.o.tabstop = 2
 vim.o.softtabstop = 2
 vim.o.expandtab = true
-vim.o.autochdir = false
+vim.o.autochdir = false -- Opening a file never changes the working directory
+vim.g.netrw_keepdir = 1 -- Browsing in netrw never changes the working directory
+-- Sessions don't remember the working directory (neither :cd nor window-local :lcd/:tcd),
+-- so nvim always starts in the terminal's directory and only :cd changes it.
+vim.opt.sessionoptions:remove("curdir")
 
 -- Command-line completion
 vim.o.wildmode = "longest:full,full"
