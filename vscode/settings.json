@@ -135,9 +135,9 @@
     "liveshare.featureSet": "stable",
     "terminal.integrated.fontFamily": "Operator Mono Lig for Powerline",
     "editor.codeActionsOnSave": {
-        "source.fixAll.eslint": true
+        "source.fixAll.eslint": "explicit"
     },
-    "workbench.editor.showTabs": false,
+    "workbench.editor.showTabs": "single",
     "vim.visualModeKeyBindingsNonRecursive": [
     ],
     "bracketPairColorizer.consecutivePairColors": [
