@@ -48,6 +48,16 @@ load_brew() {
     command -v brew >/dev/null 2>&1
 }
 
+# detach_cask CASK
+# Make Homebrew forget a cask without touching its app, by deleting the cask's
+# Caskroom entry (a symlink to the app plus install metadata). Homebrew has no
+# command for this: `brew uninstall --cask` removes the app as well.
+detach_cask() {
+    local entry
+    entry="$(brew --caskroom)/$1"
+    [ -d "$entry" ] && rm -rf "$entry"
+}
+
 # copy_app APP DEST_DIR
 # Copy an app bundle into DEST_DIR. On Macs where this account can't write to
 # /Applications (a non-admin account on a managed machine), the copy is done

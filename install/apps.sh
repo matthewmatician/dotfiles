@@ -114,22 +114,46 @@ fi
 # com.stonerl.Thaw`, and add it below. Booleans are written as 1 or 0.
 thaw_settings=(
     # KEY                       TYPE    VALUE
-    SimpleMode                  -bool   1
+    SimpleMode                  -bool   0
     MenuBarArrangementMode      -int    1
     SettingsAppearance          -int    3
     SUEnableAutomaticChecks     -bool   1
     SUAutomaticallyUpdate       -bool   1
 )
 echo "Setting up Thaw"
+# On macOS 27 Thaw must run from /Applications, or macOS drops its icon from
+# the menu bar while items are hidden. Homebrew installs it to ~/Applications
+# (see cask_appdir in brews.sh), which this account can write to; moving it is
+# left to a Finder drag, which can ask for an admin password. Once moved, the
+# cask is detached so Homebrew doesn't chase a stale copy (Thaw updates itself).
+if [ -d "$HOME/Applications/Thaw.app" ]; then
+    echo "  note     Thaw must run from /Applications on macOS 27, or its icon can"
+    echo "           vanish. Quit Thaw, drag it from the Finder window just opened"
+    echo "           into /Applications, open it, then re-run this script"
+    open -R "$HOME/Applications/Thaw.app"
+elif [ -d "/Applications/Thaw.app" ] && load_brew && brew list --cask -1 2>/dev/null | grep -qx thaw; then
+    if detach_cask thaw; then
+        echo "  detached thaw (Homebrew no longer manages /Applications/Thaw.app)"
+    else
+        echo "  failed   could not detach thaw from Homebrew"
+        failed=1
+    fi
+fi
 if ! find_app Thaw.app >/dev/null; then
     echo "  skip     Thaw is not installed"
 else
     thaw_changed=0
     for ((i = 0; i < ${#thaw_settings[@]}; i += 3)); do
         key="${thaw_settings[i]}" type="${thaw_settings[i + 1]}" value="${thaw_settings[i + 2]}"
+        # `defaults read` prints booleans as 1 or 0, but `defaults write -bool`
+        # only takes words like true or false.
+        write_value="$value"
+        if [ "$type" = -bool ]; then
+            if [ "$value" = 1 ]; then write_value=true; else write_value=false; fi
+        fi
         if [ "$(defaults read com.stonerl.Thaw "$key" 2>/dev/null)" = "$value" ]; then
             echo "  ok       $key"
-        elif defaults write com.stonerl.Thaw "$key" "$type" "$value"; then
+        elif defaults write com.stonerl.Thaw "$key" "$type" "$write_value"; then
             echo "  set      $key = $value"
             thaw_changed=1
         else

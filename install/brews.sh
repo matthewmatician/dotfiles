@@ -63,7 +63,8 @@ casks=(
     spotify
     steam
     visual-studio-code
-    thaw                        # Thaw, menu bar manager (maintained fork of Ice)
+    thaw                        # Thaw, menu bar manager (maintained fork of Ice);
+                                # install/apps.sh has it moved to /Applications
     # jordanbaird-ice           # Ice; broken on macOS 27, replaced by thaw
     # dozer                     # no longer in Homebrew
     # microsoft-teams
@@ -105,7 +106,8 @@ mkdir -p "$cask_appdir"
 
 # Apps downloaded from their developer instead of Homebrew. Each NAME needs an
 # install_NAME function (in lib.sh) and an entry in download_app_path. If NAME
-# is found installed as a cask, it is detached from Homebrew (see detach_cask).
+# is found installed as a cask, it is detached from Homebrew (see detach_cask
+# in lib.sh).
 downloads=(
     bettertouchtool
 )
@@ -116,16 +118,6 @@ download_app_path() {
     case "$1" in
         bettertouchtool) echo "/Applications/BetterTouchTool.app" ;;
     esac
-}
-
-# detach_cask CASK
-# Make Homebrew forget a cask without touching its app, by deleting the cask's
-# Caskroom entry (a symlink to the app plus install metadata). Homebrew has no
-# command for this: `brew uninstall --cask` removes the app as well.
-detach_cask() {
-    local entry
-    entry="$(brew --caskroom)/$1"
-    [ -d "$entry" ] && rm -rf "$entry"
 }
 
 # existing_app CASK
