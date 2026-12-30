@@ -103,7 +103,8 @@ cask_appdir="$HOME/Applications"
 mkdir -p "$cask_appdir"
 
 # Apps downloaded from their developer instead of Homebrew. Each NAME needs an
-# install_NAME function (in lib.sh) and an entry in download_app_path.
+# install_NAME function (in lib.sh) and an entry in download_app_path. If NAME
+# is found installed as a cask, it is detached from Homebrew (see detach_cask).
 downloads=(
     bettertouchtool
 )
@@ -114,6 +115,16 @@ download_app_path() {
     case "$1" in
         bettertouchtool) echo "/Applications/BetterTouchTool.app" ;;
     esac
+}
+
+# detach_cask CASK
+# Make Homebrew forget a cask without touching its app, by deleting the cask's
+# Caskroom entry (a symlink to the app plus install metadata). Homebrew has no
+# command for this: `brew uninstall --cask` removes the app as well.
+detach_cask() {
+    local entry
+    entry="$(brew --caskroom)/$1"
+    [ -d "$entry" ] && rm -rf "$entry"
 }
 
 # existing_app CASK
@@ -200,7 +211,21 @@ for name in "${casks[@]}"; do
 done
 
 for name in "${downloads[@]}"; do
-    if [ -e "$(download_app_path "$name")" ]; then
+    app="$(download_app_path "$name")"
+    # A copy that was installed as a cask is still replaced by `brew upgrade`,
+    # which is what downloading it directly is meant to avoid.
+    if grep -qx "$name" <<<"$installed_casks"; then
+        if [ ! -e "$app" ]; then
+            echo "  note     $name is a Homebrew cask installed somewhere other than $app;"
+            echo "           run 'brew uninstall --cask $name', then re-run this script"
+            continue
+        elif detach_cask "$name"; then
+            echo "  detached $name (Homebrew no longer manages $app)"
+        else
+            echo "  failed   could not detach $name from Homebrew"
+        fi
+    fi
+    if [ -e "$app" ]; then
         echo "  ok       $name"
     else
         add_pending "$name" "app (direct download)"
