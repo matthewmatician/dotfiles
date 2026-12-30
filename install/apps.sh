@@ -111,15 +111,40 @@ fi
 # also hold state the app manages itself (display IDs, snapshots, the icon
 # layout, which names work apps), so the whole file is not tracked. To track
 # another setting, change it in Thaw, find it with `defaults read
-# com.stonerl.Thaw`, and add it below. Booleans are written as 1 or 0.
+# com.stonerl.Thaw`, and add it below. Values are written the way
+# `plutil -extract KEY raw` prints them: true/false, numbers, and for -data
+# keys the text Thaw stores in them (Thaw keeps some settings as JSON).
 thaw_settings=(
     # KEY                       TYPE    VALUE
-    SimpleMode                  -bool   0
+    SimpleMode                  -bool   false
     MenuBarArrangementMode      -int    1
     SettingsAppearance          -int    3
-    SUEnableAutomaticChecks     -bool   1
-    SUAutomaticallyUpdate       -bool   1
+    EnableAlwaysHiddenSection   -bool   true
+    EnableNativeAppHiding       -bool   true
+    EnableSwapBar               -bool   false
+    SwapOnThawIconClick         -bool   false
+    ShowOnScroll                -bool   false
+    ShowSearchShortcutBar       -bool   false
+    ShowDockIconWithSettings    -bool   true
+    TempShowInterval            -float  8
+    IceIcon                     -data   '{"name":"Dot","visible":{"catalog":{"_0":"DotStroke"}},"hidden":{"catalog":{"_0":"DotFill"}}}'
+    SUEnableAutomaticChecks     -bool   true
+    SUAutomaticallyUpdate       -bool   true
 )
+
+# thaw_value PLIST KEY TYPE
+# Prints KEY's current value from PLIST (Thaw's exported preferences) in the
+# form used in thaw_settings; prints nothing if the key isn't set.
+thaw_value() {
+    local raw
+    raw="$(printf '%s' "$1" | plutil -extract "$2" raw -o - - 2>/dev/null)" || return 0
+    case "$3" in
+        -float) printf '%g' "$raw" ;;
+        -data) printf '%s' "$raw" | base64 -D ;;
+        *) printf '%s' "$raw" ;;
+    esac
+}
+
 echo "Setting up Thaw"
 # On macOS 27 Thaw must run from /Applications, or macOS drops its icon from
 # the menu bar while items are hidden. Homebrew installs it to ~/Applications
@@ -143,18 +168,17 @@ if ! find_app Thaw.app >/dev/null; then
     echo "  skip     Thaw is not installed"
 else
     thaw_changed=0
+    thaw_plist="$(defaults export com.stonerl.Thaw - 2>/dev/null)"
     for ((i = 0; i < ${#thaw_settings[@]}; i += 3)); do
         key="${thaw_settings[i]}" type="${thaw_settings[i + 1]}" value="${thaw_settings[i + 2]}"
-        # `defaults read` prints booleans as 1 or 0, but `defaults write -bool`
-        # only takes words like true or false.
         write_value="$value"
-        if [ "$type" = -bool ]; then
-            if [ "$value" = 1 ]; then write_value=true; else write_value=false; fi
+        if [ "$type" = -data ]; then
+            write_value="$(printf '%s' "$value" | xxd -p | tr -d '\n')"
         fi
-        if [ "$(defaults read com.stonerl.Thaw "$key" 2>/dev/null)" = "$value" ]; then
+        if [ "$(thaw_value "$thaw_plist" "$key" "$type")" = "$value" ]; then
             echo "  ok       $key"
         elif defaults write com.stonerl.Thaw "$key" "$type" "$write_value"; then
-            echo "  set      $key = $value"
+            echo "  set      $key"
             thaw_changed=1
         else
             echo "  failed   could not set $key"
