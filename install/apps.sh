@@ -107,4 +107,39 @@ else
     failed=1
 fi
 
+# Thaw (menu bar manager): only chosen settings are kept here. Its preferences
+# also hold state the app manages itself (display IDs, snapshots, the icon
+# layout, which names work apps), so the whole file is not tracked. To track
+# another setting, change it in Thaw, find it with `defaults read
+# com.stonerl.Thaw`, and add it below. Booleans are written as 1 or 0.
+thaw_settings=(
+    # KEY                       TYPE    VALUE
+    SimpleMode                  -bool   1
+    MenuBarArrangementMode      -int    1
+    SettingsAppearance          -int    3
+    SUEnableAutomaticChecks     -bool   1
+    SUAutomaticallyUpdate       -bool   1
+)
+echo "Setting up Thaw"
+if ! find_app Thaw.app >/dev/null; then
+    echo "  skip     Thaw is not installed"
+else
+    thaw_changed=0
+    for ((i = 0; i < ${#thaw_settings[@]}; i += 3)); do
+        key="${thaw_settings[i]}" type="${thaw_settings[i + 1]}" value="${thaw_settings[i + 2]}"
+        if [ "$(defaults read com.stonerl.Thaw "$key" 2>/dev/null)" = "$value" ]; then
+            echo "  ok       $key"
+        elif defaults write com.stonerl.Thaw "$key" "$type" "$value"; then
+            echo "  set      $key = $value"
+            thaw_changed=1
+        else
+            echo "  failed   could not set $key"
+            failed=1
+        fi
+    done
+    if [ "$thaw_changed" = 1 ] && pgrep -x Thaw >/dev/null 2>&1; then
+        echo "  note     Thaw is running; quit and reopen it to load the new settings"
+    fi
+fi
+
 exit $failed
