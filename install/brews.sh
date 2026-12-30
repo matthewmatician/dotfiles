@@ -63,7 +63,8 @@ casks=(
     spotify
     steam
     visual-studio-code
-    jordanbaird-ice             # Ice, menu bar manager
+    thaw                        # Thaw, menu bar manager (maintained fork of Ice)
+    # jordanbaird-ice           # Ice; broken on macOS 27, replaced by thaw
     # dozer                     # no longer in Homebrew
     # microsoft-teams
     figma
